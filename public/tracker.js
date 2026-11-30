@@ -1,5 +1,5 @@
 /*!
- * 簡易アクセス解析トラッカー v1.0
+ * 簡易アクセス解析トラッカー v2.0（複数サイト対応）
  *
  * 使い方: 解析したいサイトの全ページに以下を埋め込む
  * <script src="https://あなたのサイト.vercel.app/tracker.js"
@@ -8,7 +8,8 @@
  *         defer></script>
  *
  * - エンドポイントは GAS ウェブアプリのURL(スプレッドシート側で作成)
- * - アクセスできるユーザー「全員」でデプロイした GAS に sendBeacon で送信する
+ * - data-analytics-site にサイトごとに異なるIDを指定する
+ * - 同じオリジン上に複数サイトを置く場合も、localStorageをサイトIDごとに分離する
  * - セッション: 30分無活動で新セッション(localStorage + タイムスタンプ)
  * - リピータ: 同一ブラウザで過去に来訪歴があれば true
  * - ボット対策: JSを実行しないボットはそもそも計測されない / UA で GAS 側でも除外
@@ -18,14 +19,37 @@
 
   var script = document.currentScript;
   var ENDPOINT = (script && script.getAttribute('data-analytics-endpoint')) || window.ANALYTICS_ENDPOINT || '';
-  var SITE_ID = (script && script.getAttribute('data-analytics-site')) || window.ANALYTICS_SITE || 'default';
+  var rawSiteId = (script && script.getAttribute('data-analytics-site')) || window.ANALYTICS_SITE || 'default';
+  var SITE_ID = String(rawSiteId).trim();
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(SITE_ID)) SITE_ID = 'default';
+  var STORAGE_PREFIX = 'a_analytics_' + SITE_ID + '_';
   var WRITE_TOKEN = (script && script.getAttribute('data-analytics-token')) || window.ANALYTICS_TOKEN || '';
   if (!ENDPOINT) return;
 
   var SESSION_MS = 30 * 60 * 1000; // 30分
-  var LS_VISITOR = 'a_vid';
-  var LS_SEEN = 'a_seen';
-  var LS_SESSION = 'a_sess';
+  // サイトIDごとに保存領域を分け、同じドメイン上の別サイト間で
+  // visitor/session情報が混ざらないようにする。
+  var LS_VISITOR = STORAGE_PREFIX + 'vid';
+  var LS_SEEN = STORAGE_PREFIX + 'seen';
+  var LS_SESSION = STORAGE_PREFIX + 'sess';
+
+  // 既存サイトをdefault IDで使い続ける場合、v1の保存キーを一度だけ移行する。
+  // これにより、従来のvisitor ID・セッション・リピーター情報を可能な範囲で維持する。
+  if (SITE_ID === 'default') {
+    try {
+      var migrations = [
+        [LS_VISITOR, 'a_vid'],
+        [LS_SEEN, 'a_seen'],
+        [LS_SESSION, 'a_sess']
+      ];
+      migrations.forEach(function (pair) {
+        if (!localStorage.getItem(pair[0])) {
+          var legacyValue = localStorage.getItem(pair[1]);
+          if (legacyValue !== null) localStorage.setItem(pair[0], legacyValue);
+        }
+      });
+    } catch (migrationError) {}
+  }
 
   function uuid() {
     try {
@@ -91,10 +115,14 @@
     if (extra) { for (var k in extra) payload[k] = extra[k]; }
     var url = ENDPOINT + (ENDPOINT.indexOf('?') >= 0 ? '&' : '?') + 'token=' + encodeURIComponent(WRITE_TOKEN);
     var body = JSON.stringify(payload);
+    var queued = false;
     try {
-      // text/plain は CORS プリフライト不要。GAS はレスポンスの CORS を返さなくても sendBeacon は成功する
-      navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }));
+      // text/plainはCORSプリフライト不要。sendBeaconがfalseを返した場合もfetchへフォールバックする。
+      queued = navigator.sendBeacon(url, new Blob([body], { type: 'text/plain' }));
     } catch (e) {
+      queued = false;
+    }
+    if (!queued) {
       try {
         fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: body, keepalive: true }).catch(function () {});
       } catch (e2) {}
