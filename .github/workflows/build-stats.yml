@@ -1,0 +1,39 @@
+name: Build analytics stats
+
+on:
+  schedule:
+    # 毎時0分(UTC) = 日本時間 9:00, 10:00, ... に毎時集計
+    - cron: '0 * * * *'
+  workflow_dispatch: {} # 手動実行も可能
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Build stats.json
+        env:
+          GAS_URL: ${{ secrets.GAS_URL }}
+          GAS_TOKEN: ${{ secrets.GAS_TOKEN }} # EXPORT_TOKEN を設定した場合のみ
+          STATS_TZ: Asia/Tokyo
+        run: node scripts/build-stats.js
+
+      - name: Commit stats
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/stats.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "chore: update analytics stats [skip ci]"
+            git push
+          fi
