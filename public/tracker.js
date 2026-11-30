@@ -19,9 +19,9 @@
 
   var script = document.currentScript;
   var ENDPOINT = (script && script.getAttribute('data-analytics-endpoint')) || window.ANALYTICS_ENDPOINT || '';
-  var rawSiteId = (script && script.getAttribute('data-analytics-site')) || window.ANALYTICS_SITE || 'default';
+  var rawSiteId = (script && script.getAttribute('data-analytics-site')) || window.ANALYTICS_SITE || 'nyghtml';
   var SITE_ID = String(rawSiteId).trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(SITE_ID)) SITE_ID = 'default';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(SITE_ID)) SITE_ID = 'nyghtml';
   var STORAGE_PREFIX = 'a_analytics_' + SITE_ID + '_';
   var WRITE_TOKEN = (script && script.getAttribute('data-analytics-token')) || window.ANALYTICS_TOKEN || '';
   if (!ENDPOINT) return;
@@ -33,23 +33,7 @@
   var LS_SEEN = STORAGE_PREFIX + 'seen';
   var LS_SESSION = STORAGE_PREFIX + 'sess';
 
-  // 既存サイトをdefault IDで使い続ける場合、v1の保存キーを一度だけ移行する。
-  // これにより、従来のvisitor ID・セッション・リピーター情報を可能な範囲で維持する。
-  if (SITE_ID === 'default') {
-    try {
-      var migrations = [
-        [LS_VISITOR, 'a_vid'],
-        [LS_SEEN, 'a_seen'],
-        [LS_SESSION, 'a_sess']
-      ];
-      migrations.forEach(function (pair) {
-        if (!localStorage.getItem(pair[0])) {
-          var legacyValue = localStorage.getItem(pair[1]);
-          if (legacyValue !== null) localStorage.setItem(pair[0], legacyValue);
-        }
-      });
-    } catch (migrationError) {}
-  }
+  // サイトIDごとに別のストレージ領域を使う。旧IDの保存情報は引き継がない。
 
   function uuid() {
     try {
