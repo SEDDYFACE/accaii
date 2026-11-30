@@ -190,15 +190,15 @@
     if (data && Array.isArray(data.sites)) {
       return data.sites.filter(function (entry) {
         return entry && typeof entry.id === 'string' && entry.stats && entry.stats.total;
-      }).sort(function (a, b) {
-        if (a.id === 'default') return -1;
-        if (b.id === 'default') return 1;
-        return a.id.localeCompare(b.id);
+      }).filter(function (entry) {
+        // 旧IDは選択肢から除外する。
+        return entry.id.toLowerCase() !== 'default';
       });
     }
     // 旧形式のstats.jsonも読み込めるよう互換性を残す。
     if (data && data.total) {
-      return [{ id: data.siteId || 'default', stats: data }];
+      var legacyId = data.siteId || 'nyghtml';
+      return [{ id: legacyId.toLowerCase() === 'default' ? 'nyghtml' : legacyId, stats: data }];
     }
     return [];
   }
@@ -364,7 +364,7 @@
       siteEntries = normalizeSiteEntries(data);
       if (!siteEntries.length) throw new Error('stats.jsonにサイト別データがありません。GASのpublishStatsToGitHub()を実行してください。');
       setupSiteSelector();
-      var initial = siteEntries.find(function (entry) { return entry.id === 'default'; }) || siteEntries[0];
+      var initial = siteEntries.find(function (entry) { return entry.id === 'nyghtml'; }) || siteEntries[0];
       document.getElementById('site-select').value = initial.id;
       selectSite(initial.id);
     })
