@@ -26,6 +26,11 @@
   .panel h2 { font-size: 15px; margin: 0 0 12px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .header-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .site-control { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .site-control label { color: var(--sub); }
+  .site-control select { border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: #fff; color: var(--ink); max-width: 260px; }
+  .current-site { font-size: 12px; color: var(--sub); }
   .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
   .tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--ink); }
   .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -46,7 +51,14 @@
 <body>
 <header>
   <h1>アクセス解析ダッシュボード</h1>
-  <div class="meta">更新: <span id="generated">-</span> / 集計タイムゾーン: <span id="tz">-</span></div>
+  <div class="header-tools">
+    <div class="site-control" id="site-control" hidden>
+      <label for="site-select">表示サイト</label>
+      <select id="site-select" aria-label="表示するサイト"></select>
+    </div>
+    <div class="current-site" id="current-site"></div>
+    <div class="meta">更新: <span id="generated">-</span> / 集計タイムゾーン: <span id="tz">-</span></div>
+  </div>
 </header>
 <main>
   <div id="loading" class="empty">読み込み中...</div>
@@ -127,7 +139,7 @@
 
   </div>
 </main>
-<footer>データは GitHub Actions が毎時スプレッドシートから集計し、このページに反映します。</footer>
+<footer>データはGoogle Apps Scriptが毎時スプレッドシートから集計し、GitHub経由でこのページに反映します。サイトごとの記録はサイトIDで分離されています。</footer>
 
 <script>
 (function () {
@@ -142,39 +154,105 @@
     yearly: { sessions: 'セッション/年', pv: 'PV/年' }
   };
 
+  var documentData = null;
+  var siteEntries = [];
+  var stats = null;
+  var selectedSiteId = '';
+  var currentPeriod = 'daily';
+  var charts = Object.create(null);
+
   function fmtDate(iso) {
     var d = new Date(iso);
+    if (isNaN(d.getTime())) return '-';
     var p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
   }
-  function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
+  function pct(x) { return Math.round((Number(x) || 0) * 1000) / 10 + '%'; }
   function fmtIsoKey(key, period) {
-    if (period === 'hourly') return key.slice(5, 13).replace('T', ' '); // MM-DD HH:00
+    if (period === 'hourly') return key.slice(5, 13).replace('T', ' ');
     return key;
   }
 
-  var stats = null;
-  var currentPeriod = 'daily';
-  var chartAccess = null;
+  function destroyChart(name) {
+    if (charts[name]) {
+      charts[name].destroy();
+      delete charts[name];
+    }
+  }
+  function makeChart(name, canvasId, config) {
+    destroyChart(name);
+    var canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    charts[name] = new Chart(canvas, config);
+  }
+  function normalizeSiteEntries(data) {
+    // 新形式: {schemaVersion:2, sites:[{id, stats}, ...]}
+    if (data && Array.isArray(data.sites)) {
+      return data.sites.filter(function (entry) {
+        return entry && typeof entry.id === 'string' && entry.stats && entry.stats.total;
+      }).sort(function (a, b) {
+        if (a.id === 'default') return -1;
+        if (b.id === 'default') return 1;
+        return a.id.localeCompare(b.id);
+      });
+    }
+    // 旧形式のstats.jsonも読み込めるよう互換性を残す。
+    if (data && data.total) {
+      return [{ id: data.siteId || 'default', stats: data }];
+    }
+    return [];
+  }
+
+  function setupSiteSelector() {
+    var control = document.getElementById('site-control');
+    var select = document.getElementById('site-select');
+    var current = document.getElementById('current-site');
+    select.innerHTML = '';
+    siteEntries.forEach(function (entry) {
+      var option = document.createElement('option');
+      option.value = entry.id;
+      option.textContent = entry.id;
+      select.appendChild(option);
+    });
+    if (siteEntries.length > 1) {
+      control.hidden = false;
+      current.textContent = '';
+    } else {
+      control.hidden = true;
+      current.textContent = siteEntries.length ? 'サイト: ' + siteEntries[0].id : '';
+    }
+    select.addEventListener('change', function () {
+      selectSite(select.value);
+    });
+  }
+
+  function selectSite(siteId) {
+    var entry = siteEntries.find(function (item) { return item.id === siteId; });
+    if (!entry) return;
+    selectedSiteId = entry.id;
+    stats = entry.stats;
+    document.getElementById('current-site').textContent = siteEntries.length > 1 ? '表示中: ' + selectedSiteId : 'サイト: ' + selectedSiteId;
+    renderAll();
+  }
 
   function renderSummary() {
     var t = stats.total || {};
     document.getElementById('m-sessions').textContent = (t.sessions || 0).toLocaleString();
     document.getElementById('m-pv').textContent = (t.pv || 0).toLocaleString();
-    document.getElementById('m-bounce').textContent = pct(t.bounceRate || 0);
-    document.getElementById('m-depth').textContent = (Math.round((t.pagesPerSession || 0) * 100) / 100).toFixed(2);
-    document.getElementById('m-clicks').textContent = (Math.round((t.clicksPerSession || 0) * 100) / 100).toFixed(2);
-    document.getElementById('m-repeat').textContent = pct(t.repeatRate || 0);
+    document.getElementById('m-bounce').textContent = pct(t.bounceRate);
+    document.getElementById('m-depth').textContent = (Math.round((Number(t.pagesPerSession) || 0) * 100) / 100).toFixed(2);
+    document.getElementById('m-clicks').textContent = (Math.round((Number(t.clicksPerSession) || 0) * 100) / 100).toFixed(2);
+    document.getElementById('m-repeat').textContent = pct(t.repeatRate);
     document.getElementById('m-bot-search').textContent = (stats.bots && stats.bots.search || 0).toLocaleString();
     document.getElementById('m-bot-other').textContent = (stats.bots && stats.bots.other || 0).toLocaleString();
-    document.getElementById('generated').textContent = stats.generatedAt ? fmtDate(stats.generatedAt) : '-';
-    document.getElementById('tz').textContent = stats.timezone || '-';
+    document.getElementById('generated').textContent = fmtDate(stats.generatedAt || documentData.generatedAt);
+    document.getElementById('tz').textContent = stats.timezone || documentData.timezone || '-';
   }
 
   function renderAccessChart() {
     var series = (stats.series && stats.series[currentPeriod]) || [];
     var labels = series.map(function (b) { return fmtIsoKey(b.key, currentPeriod); });
-    var cfg = {
+    makeChart('access', 'chart-access', {
       type: 'line',
       data: {
         labels: labels,
@@ -189,54 +267,42 @@
         plugins: { legend: { position: 'bottom' } },
         scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
       }
-    };
-    if (chartAccess) chartAccess.destroy();
-    chartAccess = new Chart(document.getElementById('chart-access'), cfg);
+    });
   }
 
   function renderReferrer() {
     var r = stats.referrer || {};
-    var items = [
-      ['検索', r.search || 0], ['SNS', r.sns || 0], ['他サイト', r.referral || 0], ['直接来訪', r.direct || 0]
-    ];
+    var items = [['検索', r.search || 0], ['SNS', r.sns || 0], ['他サイト', r.referral || 0], ['直接来訪', r.direct || 0]];
     var total = items.reduce(function (a, x) { return a + x[1]; }, 0);
-    new Chart(document.getElementById('chart-ref'), {
+    makeChart('referrer', 'chart-ref', {
       type: 'doughnut',
-      data: {
-        labels: items.map(function (x) { return x[0]; }),
-        datasets: [{ data: items.map(function (x) { return x[1]; }), backgroundColor: ['#2563eb', '#7c3aed', '#059669', '#9ca3af'] }]
-      },
+      data: { labels: items.map(function (x) { return x[0]; }), datasets: [{ data: items.map(function (x) { return x[1]; }), backgroundColor: ['#2563eb', '#7c3aed', '#059669', '#9ca3af'] }] },
       options: { plugins: { legend: { position: 'bottom' } } }
     });
     var ul = document.getElementById('ref-list');
     ul.innerHTML = '';
     items.forEach(function (x) {
       var li = document.createElement('li');
-      li.innerHTML = '<span>' + x[0] + '</span><span>' + (total ? pct(x[1] / total) : '-') + '</span>';
-      ul.appendChild(li);
+      var label = document.createElement('span');
+      var value = document.createElement('span');
+      label.textContent = x[0];
+      value.textContent = total ? pct(x[1] / total) : '-';
+      li.appendChild(label); li.appendChild(value); ul.appendChild(li);
     });
   }
 
   function renderDepth() {
     var t = stats.total || {};
     var deeper = Math.max(0, (t.pv || 0) - (t.sessions || 0));
-    new Chart(document.getElementById('chart-depth'), {
+    makeChart('depth', 'chart-depth', {
       type: 'doughnut',
-      data: {
-        labels: ['2ページ目以降', '1ページ目'],
-        datasets: [{ data: [deeper, t.sessions || 0], backgroundColor: ['#1e3a8a', '#dbeafe'] }]
-      },
+      data: { labels: ['2ページ目以降', '1ページ目'], datasets: [{ data: [deeper, t.sessions || 0], backgroundColor: ['#1e3a8a', '#dbeafe'] }] },
       options: { plugins: { legend: { position: 'bottom' } } }
     });
   }
 
-  function renderBars(id, items, color) {
-    var canvas = document.getElementById(id);
-    if (!items.length) {
-      canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'データがまだありません。' }));
-      return;
-    }
-    new Chart(canvas, {
+  function renderBars(name, id, items, color) {
+    makeChart(name, id, {
       type: 'bar',
       data: {
         labels: items.map(function (x) { return x.name; }),
@@ -254,14 +320,30 @@
     rows.forEach(function (c) {
       var tr = document.createElement('tr');
       var td1 = document.createElement('td');
-      td1.textContent = fmtDate(c.ts);
       var td2 = document.createElement('td');
-      var a = document.createElement('a');
-      a.href = c.href; a.textContent = c.href; a.target = '_blank'; a.rel = 'noopener';
-      td2.appendChild(a);
-      tr.appendChild(td1); tr.appendChild(td2);
-      tbody.appendChild(tr);
+      td1.textContent = fmtDate(c.ts);
+      if (/^https?:\/\//i.test(String(c.href || ''))) {
+        var a = document.createElement('a');
+        a.href = c.href; a.textContent = c.href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        td2.appendChild(a);
+      } else {
+        td2.textContent = '記録されたURLがありません';
+      }
+      tr.appendChild(td1); tr.appendChild(td2); tbody.appendChild(tr);
     });
+  }
+
+  function renderAll() {
+    renderSummary();
+    renderAccessChart();
+    renderReferrer();
+    renderDepth();
+    renderBars('region', 'chart-region', stats.regions || [], '#0ea5e9');
+    renderBars('os', 'chart-os', stats.os || [], '#64748b');
+    renderBars('browser', 'chart-browser', stats.browsers || [], '#f59e0b');
+    renderClickLog();
+    document.getElementById('loading').hidden = true;
+    document.getElementById('content').hidden = false;
   }
 
   document.getElementById('period-tabs').addEventListener('click', function (ev) {
@@ -269,26 +351,25 @@
     if (!btn) return;
     currentPeriod = btn.getAttribute('data-period');
     document.querySelectorAll('#period-tabs button').forEach(function (b) { b.classList.toggle('active', b === btn); });
-    renderAccessChart();
+    if (stats) renderAccessChart();
   });
 
   fetch('stats.json', { cache: 'no-store' })
-    .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.json();
+    })
     .then(function (data) {
-      stats = data;
-      document.getElementById('loading').hidden = true;
-      document.getElementById('content').hidden = false;
-      renderSummary();
-      renderAccessChart();
-      renderReferrer();
-      renderDepth();
-      renderBars('chart-region', stats.regions || [], '#0ea5e9');
-      renderBars('chart-os', stats.os || [], '#64748b');
-      renderBars('chart-browser', stats.browsers || [], '#f59e0b');
-      renderClickLog();
+      documentData = data;
+      siteEntries = normalizeSiteEntries(data);
+      if (!siteEntries.length) throw new Error('stats.jsonにサイト別データがありません。GASのpublishStatsToGitHub()を実行してください。');
+      setupSiteSelector();
+      var initial = siteEntries.find(function (entry) { return entry.id === 'default'; }) || siteEntries[0];
+      document.getElementById('site-select').value = initial.id;
+      selectSite(initial.id);
     })
     .catch(function (err) {
-      document.getElementById('loading').textContent = 'stats.json の読み込みに失敗しました(' + err.message + ')。GitHub Actions がまだ集計していない可能性があります。手動実行(workflow_dispatch)を試してください。';
+      document.getElementById('loading').textContent = 'stats.json の読み込みに失敗しました: ' + err.message + '。GASのpublishStatsToGitHub()の実行とGitHub上のJSONを確認してください。';
     });
 })();
 </script>
