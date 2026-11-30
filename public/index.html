@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>アクセス解析</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --ink: #1f2430; --sub: #6b7280; --line: #e5e7eb; --bg: #f6f7f9;
+    --card: #ffffff; --accent: #2563eb; --accent2: #7c3aed; --dark: #1e3a8a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 16px 24px; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; justify-content: space-between; }
+  header h1 { font-size: 20px; margin: 0; }
+  header .meta { color: var(--sub); font-size: 12px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 48px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .label { font-size: 12px; color: var(--sub); }
+  .card .value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .card .hint { font-size: 11px; color: var(--sub); margin-top: 2px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 20px; }
+  .panel h2 { font-size: 15px; margin: 0 0 12px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .tabs button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .legend-list { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; }
+  .legend-list li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--line); }
+  .legend-list li span:last-child { color: var(--sub); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); word-break: break-all; }
+  th { color: var(--sub); font-weight: 600; }
+  .num { text-align: right; }
+  .bots { display: flex; gap: 24px; flex-wrap: wrap; }
+  .bots .card { min-width: 180px; }
+  .empty { color: var(--sub); font-size: 13px; padding: 12px 0; }
+  .note { font-size: 12px; color: var(--sub); margin-top: 8px; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 40px; color: var(--sub); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>アクセス解析ダッシュボード</h1>
+  <div class="meta">更新: <span id="generated">-</span> / 集計タイムゾーン: <span id="tz">-</span></div>
+</header>
+<main>
+  <div id="loading" class="empty">読み込み中...</div>
+  <div id="content" hidden>
+
+    <!-- サマリーカード -->
+    <div class="cards">
+      <div class="card"><div class="label">セッション(来訪)</div><div class="value" id="m-sessions">0</div><div class="hint">30分以内の連続閲覧は1回</div></div>
+      <div class="card"><div class="label">ページビュー</div><div class="value" id="m-pv">0</div><div class="hint">同一人物でも毎回カウント</div></div>
+      <div class="card"><div class="label">直帰率</div><div class="value" id="m-bounce">0%</div><div class="hint">1ページだけ見て帰った割合</div></div>
+      <div class="card"><div class="label">回遊量</div><div class="value" id="m-depth">0.0</div><div class="hint">1来訪あたりの閲覧ページ数</div></div>
+      <div class="card"><div class="label">クリック量</div><div class="value" id="m-clicks">0.0</div><div class="hint">1来訪あたりの外部リンククリック数</div></div>
+      <div class="card"><div class="label">リピータ率</div><div class="value" id="m-repeat">0%</div><div class="hint">以前来たことのある人の来訪割合</div></div>
+    </div>
+
+    <!-- アクセス数推移 -->
+    <div class="panel">
+      <h2>アクセス数</h2>
+      <div class="tabs" id="period-tabs">
+        <button data-period="hourly">毎時</button>
+        <button data-period="daily" class="active">毎日</button>
+        <button data-period="weekly">毎週</button>
+        <button data-period="monthly">毎月</button>
+        <button data-period="quarterly">毎四半期</button>
+        <button data-period="yearly">毎年</button>
+      </div>
+      <canvas id="chart-access" height="90"></canvas>
+      <div class="note">毎時の記録を積み上げて、日/週/月/四半期/年を作っています。セッションは来訪開始時刻の時刻に計上します。</div>
+    </div>
+
+    <div class="grid2">
+      <!-- リンク元 -->
+      <div class="panel">
+        <h2>リンク元(セッション比)</h2>
+        <canvas id="chart-ref" height="180"></canvas>
+        <ul class="legend-list" id="ref-list"></ul>
+      </div>
+      <!-- 回遊の内訳 -->
+      <div class="panel">
+        <h2>回遊の内訳(ページビュー比)</h2>
+        <canvas id="chart-depth" height="180"></canvas>
+        <div class="note">濃い部分が「2ページ目以降に読まれたページ」の割合。平均2ページなら半分、4ページなら4分の3が濃くなります。</div>
+      </div>
+
+      <!-- 地域 -->
+      <div class="panel">
+        <h2>地域(タイムゾーンから推定)</h2>
+        <canvas id="chart-region" height="200"></canvas>
+        <div class="note">IPアドレス型のDBを使っていないため国/地域レベルの推定です。都道府県単位は計測できません。</div>
+      </div>
+      <!-- OS / ブラウザ -->
+      <div class="panel">
+        <h2>OS / ブラウザ</h2>
+        <canvas id="chart-os" height="130"></canvas>
+        <canvas id="chart-browser" height="130"></canvas>
+      </div>
+    </div>
+
+    <!-- ボット -->
+    <div class="panel">
+      <h2>除外されたボット(直近30日)</h2>
+      <div class="bots">
+        <div class="card"><div class="label">検索ボット等のクローラー</div><div class="value" id="m-bot-search">0</div></div>
+        <div class="card"><div class="label">迷惑ボット(その他)</div><div class="value" id="m-bot-other">0</div></div>
+      </div>
+      <div class="note">JavaScriptを実行しないボットはそもそもカウントされません。ここはUser-Agentで判別できた分だけです。</div>
+    </div>
+
+    <!-- クリック先ログ -->
+    <div class="panel">
+      <h2>クリック先ログ(新しい順・最大200件)</h2>
+      <table>
+        <thead><tr><th style="width:170px">日時</th><th>クリックされた外部リンク</th></tr></thead>
+        <tbody id="click-log"></tbody>
+      </table>
+      <div id="click-empty" class="empty" hidden>まだクリック記録がありません。</div>
+    </div>
+
+  </div>
+</main>
+<footer>データは GitHub Actions が毎時スプレッドシートから集計し、このページに反映します。</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  var PERIOD_LABELS = {
+    hourly: { sessions: 'セッション/時', pv: 'PV/時' },
+    daily: { sessions: 'セッション/日', pv: 'PV/日' },
+    weekly: { sessions: 'セッション/週', pv: 'PV/週' },
+    monthly: { sessions: 'セッション/月', pv: 'PV/月' },
+    quarterly: { sessions: 'セッション/四半期', pv: 'PV/四半期' },
+    yearly: { sessions: 'セッション/年', pv: 'PV/年' }
+  };
+
+  function fmtDate(iso) {
+    var d = new Date(iso);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+  function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
+  function fmtIsoKey(key, period) {
+    if (period === 'hourly') return key.slice(5, 13).replace('T', ' '); // MM-DD HH:00
+    return key;
+  }
+
+  var stats = null;
+  var currentPeriod = 'daily';
+  var chartAccess = null;
+
+  function renderSummary() {
+    var t = stats.total || {};
+    document.getElementById('m-sessions').textContent = (t.sessions || 0).toLocaleString();
+    document.getElementById('m-pv').textContent = (t.pv || 0).toLocaleString();
+    document.getElementById('m-bounce').textContent = pct(t.bounceRate || 0);
+    document.getElementById('m-depth').textContent = (Math.round((t.pagesPerSession || 0) * 100) / 100).toFixed(2);
+    document.getElementById('m-clicks').textContent = (Math.round((t.clicksPerSession || 0) * 100) / 100).toFixed(2);
+    document.getElementById('m-repeat').textContent = pct(t.repeatRate || 0);
+    document.getElementById('m-bot-search').textContent = (stats.bots && stats.bots.search || 0).toLocaleString();
+    document.getElementById('m-bot-other').textContent = (stats.bots && stats.bots.other || 0).toLocaleString();
+    document.getElementById('generated').textContent = stats.generatedAt ? fmtDate(stats.generatedAt) : '-';
+    document.getElementById('tz').textContent = stats.timezone || '-';
+  }
+
+  function renderAccessChart() {
+    var series = (stats.series && stats.series[currentPeriod]) || [];
+    var labels = series.map(function (b) { return fmtIsoKey(b.key, currentPeriod); });
+    var cfg = {
+      type: 'line',
+      data: {
+        labels: labels,
+        datasets: [
+          { label: PERIOD_LABELS[currentPeriod].pv, data: series.map(function (b) { return b.pv; }), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.12)', tension: .3, pointRadius: labels.length > 60 ? 0 : 2, fill: true },
+          { label: PERIOD_LABELS[currentPeriod].sessions, data: series.map(function (b) { return b.sessions; }), borderColor: '#7c3aed', backgroundColor: 'rgba(124,58,237,.10)', tension: .3, pointRadius: labels.length > 60 ? 0 : 2, fill: true }
+        ]
+      },
+      options: {
+        responsive: true,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
+    };
+    if (chartAccess) chartAccess.destroy();
+    chartAccess = new Chart(document.getElementById('chart-access'), cfg);
+  }
+
+  function renderReferrer() {
+    var r = stats.referrer || {};
+    var items = [
+      ['検索', r.search || 0], ['SNS', r.sns || 0], ['他サイト', r.referral || 0], ['直接来訪', r.direct || 0]
+    ];
+    var total = items.reduce(function (a, x) { return a + x[1]; }, 0);
+    new Chart(document.getElementById('chart-ref'), {
+      type: 'doughnut',
+      data: {
+        labels: items.map(function (x) { return x[0]; }),
+        datasets: [{ data: items.map(function (x) { return x[1]; }), backgroundColor: ['#2563eb', '#7c3aed', '#059669', '#9ca3af'] }]
+      },
+      options: { plugins: { legend: { position: 'bottom' } } }
+    });
+    var ul = document.getElementById('ref-list');
+    ul.innerHTML = '';
+    items.forEach(function (x) {
+      var li = document.createElement('li');
+      li.innerHTML = '<span>' + x[0] + '</span><span>' + (total ? pct(x[1] / total) : '-') + '</span>';
+      ul.appendChild(li);
+    });
+  }
+
+  function renderDepth() {
+    var t = stats.total || {};
+    var deeper = Math.max(0, (t.pv || 0) - (t.sessions || 0));
+    new Chart(document.getElementById('chart-depth'), {
+      type: 'doughnut',
+      data: {
+        labels: ['2ページ目以降', '1ページ目'],
+        datasets: [{ data: [deeper, t.sessions || 0], backgroundColor: ['#1e3a8a', '#dbeafe'] }]
+      },
+      options: { plugins: { legend: { position: 'bottom' } } }
+    });
+  }
+
+  function renderBars(id, items, color) {
+    var canvas = document.getElementById(id);
+    if (!items.length) {
+      canvas.replaceWith(Object.assign(document.createElement('div'), { className: 'empty', textContent: 'データがまだありません。' }));
+      return;
+    }
+    new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: items.map(function (x) { return x.name; }),
+        datasets: [{ label: 'セッション', data: items.map(function (x) { return x.count; }), backgroundColor: color }]
+      },
+      options: { indexAxis: 'y', plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+    });
+  }
+
+  function renderClickLog() {
+    var tbody = document.getElementById('click-log');
+    tbody.innerHTML = '';
+    var rows = stats.clickLog || [];
+    document.getElementById('click-empty').hidden = rows.length > 0;
+    rows.forEach(function (c) {
+      var tr = document.createElement('tr');
+      var td1 = document.createElement('td');
+      td1.textContent = fmtDate(c.ts);
+      var td2 = document.createElement('td');
+      var a = document.createElement('a');
+      a.href = c.href; a.textContent = c.href; a.target = '_blank'; a.rel = 'noopener';
+      td2.appendChild(a);
+      tr.appendChild(td1); tr.appendChild(td2);
+      tbody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('period-tabs').addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn) return;
+    currentPeriod = btn.getAttribute('data-period');
+    document.querySelectorAll('#period-tabs button').forEach(function (b) { b.classList.toggle('active', b === btn); });
+    renderAccessChart();
+  });
+
+  fetch('stats.json', { cache: 'no-store' })
+    .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+    .then(function (data) {
+      stats = data;
+      document.getElementById('loading').hidden = true;
+      document.getElementById('content').hidden = false;
+      renderSummary();
+      renderAccessChart();
+      renderReferrer();
+      renderDepth();
+      renderBars('chart-region', stats.regions || [], '#0ea5e9');
+      renderBars('chart-os', stats.os || [], '#64748b');
+      renderBars('chart-browser', stats.browsers || [], '#f59e0b');
+      renderClickLog();
+    })
+    .catch(function (err) {
+      document.getElementById('loading').textContent = 'stats.json の読み込みに失敗しました(' + err.message + ')。GitHub Actions がまだ集計していない可能性があります。手動実行(workflow_dispatch)を試してください。';
+    });
+})();
+</script>
+</body>
+</html>
