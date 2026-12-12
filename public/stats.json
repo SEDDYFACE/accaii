@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-12T16:40:47.813Z",
+  "generatedAt": "2026-12-12T17:40:48.808Z",
   "timezone": "Asia/Tokyo",
   "sites": [
     {
       "id": "nyghtml",
       "stats": {
-        "generatedAt": "2026-12-12T16:40:46.278Z",
+        "generatedAt": "2026-12-12T17:40:47.116Z",
         "timezone": "Asia/Tokyo",
         "total": {
           "sessions": 40,
@@ -320,11 +320,11 @@
     {
       "id": "hortal",
       "stats": {
-        "generatedAt": "2026-12-12T16:40:47.790Z",
+        "generatedAt": "2026-12-12T17:40:48.787Z",
         "timezone": "Asia/Tokyo",
         "total": {
-          "sessions": 466,
-          "pv": 466,
+          "sessions": 467,
+          "pv": 467,
           "bounceRate": 1,
           "pagesPerSession": 1,
           "clicksPerSession": 0,
@@ -333,7 +333,7 @@
         },
         "referrer": {
           "search": 0,
-          "sns": 466,
+          "sns": 467,
           "referral": 0,
           "direct": 0
         },
@@ -696,8 +696,8 @@
             },
             {
               "key": "2026-12-13T01:00",
-              "sessions": 1,
-              "pv": 1
+              "sessions": 2,
+              "pv": 2
             }
           ],
           "daily": [
@@ -768,8 +768,8 @@
             },
             {
               "key": "2026-12-13",
-              "sessions": 1,
-              "pv": 1
+              "sessions": 2,
+              "pv": 2
             }
           ],
           "weekly": [
@@ -780,8 +780,8 @@
             },
             {
               "key": "2026-W50",
-              "sessions": 312,
-              "pv": 312
+              "sessions": 313,
+              "pv": 313
             }
           ],
           "monthly": [
@@ -792,22 +792,22 @@
             },
             {
               "key": "2026-12",
-              "sessions": 447,
-              "pv": 447
+              "sessions": 448,
+              "pv": 448
             }
           ],
           "quarterly": [
             {
               "key": "2026-Q4",
-              "sessions": 466,
-              "pv": 466
+              "sessions": 467,
+              "pv": 467
             }
           ],
           "yearly": [
             {
               "key": "2026",
-              "sessions": 466,
-              "pv": 466
+              "sessions": 467,
+              "pv": 467
             }
           ]
         },
@@ -815,13 +815,13 @@
         "regions": [
           {
             "name": "日本",
-            "count": 466
+            "count": 467
           }
         ],
         "os": [
           {
             "name": "Chrome OS",
-            "count": 461
+            "count": 462
           },
           {
             "name": "Android",
@@ -831,7 +831,7 @@
         "browsers": [
           {
             "name": "Chrome",
-            "count": 466
+            "count": 467
           }
         ],
         "bots": {
@@ -844,7 +844,7 @@
     {
       "id": "outstats",
       "stats": {
-        "generatedAt": "2026-12-12T16:40:47.810Z",
+        "generatedAt": "2026-12-12T17:40:48.805Z",
         "timezone": "Asia/Tokyo",
         "total": {
           "sessions": 6,
