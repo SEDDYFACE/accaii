@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-29T17:40:47.734Z",
+  "generatedAt": "2026-12-29T18:40:49.938Z",
   "timezone": "Asia/Tokyo",
   "sites": [
     {
       "id": "nyghtml",
       "stats": {
-        "generatedAt": "2026-12-29T17:40:46.271Z",
+        "generatedAt": "2026-12-29T18:40:47.128Z",
         "timezone": "Asia/Tokyo",
         "total": {
           "sessions": 45,
@@ -365,7 +365,7 @@
     {
       "id": "hortal",
       "stats": {
-        "generatedAt": "2026-12-29T17:40:47.719Z",
+        "generatedAt": "2026-12-29T18:40:49.912Z",
         "timezone": "Asia/Tokyo",
         "total": {
           "sessions": 1153,
@@ -997,7 +997,7 @@
     {
       "id": "outstats",
       "stats": {
-        "generatedAt": "2026-12-29T17:40:47.733Z",
+        "generatedAt": "2026-12-29T18:40:49.937Z",
         "timezone": "Asia/Tokyo",
         "total": {
           "sessions": 6,
